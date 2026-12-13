@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
+import io.vertx.core.Context;
 import io.vertx.core.Vertx;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.HttpServer;
@@ -133,6 +134,20 @@ class IonStoreClientTest {
 			server.close().toCompletionStage().toCompletableFuture().get(5, TimeUnit.SECONDS);
 		if (vertx != null)
 			vertx.close().toCompletionStage().toCompletableFuture().get(5, TimeUnit.SECONDS);
+	}
+
+	@Test
+	void completedDownloadKeepsItsEventLoopForPlainJavaCallers() throws Exception {
+		var download = client.get(goodId).toBytes();
+		download.get(5, TimeUnit.SECONDS);
+		download.thenApplyAsync(value -> {
+			assertTrue(Context.isOnWorkerThread());
+			return Vertx.currentContext();
+		}).thenAccept(owner -> {
+			assertTrue(Context.isOnEventLoopThread());
+			assertEquals(owner, Vertx.currentContext());
+			assertEquals(vertx, owner.owner());
+		}).get(5, TimeUnit.SECONDS);
 	}
 
 	@Test

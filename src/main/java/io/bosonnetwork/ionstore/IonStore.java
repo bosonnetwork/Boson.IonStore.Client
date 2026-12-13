@@ -47,7 +47,6 @@ import java.util.function.IntFunction;
 import java.util.function.Supplier;
 
 import io.vertx.core.Future;
-import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.file.AsyncFile;
@@ -351,7 +350,7 @@ public class IonStore {
 			return ContextualFuture.succeededFuture();
 
 		closed = true;
-		return ContextualFuture.of(httpClient.close());
+		return ContextualFuture.ofCaller(vertx, httpClient.close());
 	}
 
 
@@ -375,16 +374,7 @@ public class IonStore {
 	// and refuses to be built off one; arranging that here means a caller on an ordinary thread behaves
 	// the same as one already on a context, which is what put() does too.
 	private <T> Future<T> onContext(Supplier<Future<T>> action) {
-		Promise<T> promise = Promise.promise();
-		vertx.getOrCreateContext().runOnContext(v -> {
-			try {
-				action.get().onComplete(promise);
-			} catch (Throwable t) {
-				promise.fail(t);
-			}
-		});
-
-		return promise.future();
+		return ContextualFuture.callOnVertxThread(vertx, action);
 	}
 
 	/**
@@ -956,10 +946,10 @@ public class IonStore {
 	// service's own rights itself. Only for requests that can be repeated: an upload cannot, since its
 	// payload has been streamed away by the time the answer arrives (see noteRefusal).
 	private Future<HttpClientResponse> sendAuthenticated(HttpMethod method, String uri) {
-		return tokens.token()
+		return onContext(() -> tokens.token()
 				.compose(token -> send(method, uri, token)
 						.compose(response -> !refused(response, token) ? Future.succeededFuture(response) :
-								tokens.token().compose(fresh -> send(method, uri, fresh))));
+								tokens.token().compose(fresh -> send(method, uri, fresh)))));
 	}
 
 	// Every request is issued from a Vert.x thread, where the host lookup may block: see
