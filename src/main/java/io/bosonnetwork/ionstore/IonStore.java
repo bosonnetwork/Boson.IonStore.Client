@@ -40,6 +40,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -91,6 +92,7 @@ import io.bosonnetwork.vertx.BufferWriteStream;
 import io.bosonnetwork.vertx.ByteArrayReadStream;
 import io.bosonnetwork.vertx.ContextualFuture;
 import io.bosonnetwork.vertx.ObservableReadStream;
+import io.bosonnetwork.vertx.VertxContext;
 import io.bosonnetwork.web.HttpDate;
 import io.bosonnetwork.web.PaginatedResult;
 import io.bosonnetwork.web.client.AccessTokenSource;
@@ -373,8 +375,8 @@ public class IonStore {
 	// destination is backed by BufferWriteStream, which binds to the current context at construction
 	// and refuses to be built off one; arranging that here means a caller on an ordinary thread behaves
 	// the same as one already on a context, which is what put() does too.
-	private <T> Future<T> onContext(Supplier<Future<T>> action) {
-		return ContextualFuture.callOnVertxThread(vertx, action);
+	private <T> Future<T> onContext(Callable<Future<T>> action) {
+		return VertxContext.onVertxThread(vertx, action);
 	}
 
 	/**
@@ -953,9 +955,9 @@ public class IonStore {
 	}
 
 	// Every request is issued from a Vert.x thread, where the host lookup may block: see
-	// ContextualFuture.callOnVertxThread.
+	// VertxContext.onVertxThread.
 	private Future<HttpClientRequest> request(RequestOptions options) {
-		return ContextualFuture.callOnVertxThread(vertx, () -> httpClient.request(options));
+		return VertxContext.onVertxThread(vertx, () -> httpClient.request(options));
 	}
 
 	private Future<HttpClientResponse> send(HttpMethod method, String uri, String token) {
